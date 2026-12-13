@@ -974,13 +974,13 @@ const LIVROS_ES = [
     {
         titulo: "Código Celestial do Divino Deus Uno Absoluto",
         traducao: "",
-        pdf: "",
+        pdf: "livros/codigo-tantrico-divino-dios-uno-absoluto.pdf",
         capa: "livros/ImagensDosLivros/codigo-tantrico-divino-dios-uno-absoluto.jpeg"
     },
     {
         titulo: "Código Celestial Céu e Terra",
         traducao: "",
-        pdf: "",
+        pdf: "livros/el-codigo-tupa-cielo-y-tierra.pdf",
         capa: "livros/ImagensDosLivros/el-codigo-tupa-cielo-y-tierra.jpeg"
     },
     {
@@ -1004,50 +1004,56 @@ const LIVROS_ES = [
     {
         titulo: "Código Celestial da Flor do Coração",
         traducao: "",
-        pdf: "",
+        pdf: "livros/codigo-tantrico-la-flor-del-corazon.pdf",
         capa: "livros/ImagensDosLivros/codigo-tantrico-la-flor-del-corazon-01.jpeg"
     },
     {
         titulo: "Código Celestial da Árvore da Vida",
         traducao: "",
-        pdf: "",
+        pdf: "livros/codigo-tantrico-el-arbol-de-la-vida.pdf",
         capa: "livros/ImagensDosLivros/codigo-tantrico-el-arbol-de-la-vida.jpeg"
     },
     {
         titulo: "Código Celestial dos Reinos Superiores",
         traducao: "",
-        pdf: "",
+        pdf: "livros/divino-codigo-de-los-reinos-superiores.pdf",
         capa: "livros/ImagensDosLivros/divino-codigo-de-los-reinos-superiores.jpg"
     },
     {
         titulo: "Código Celestial da Joia do Coração I",
         traducao: "",
-        pdf: "",
+        pdf: "livros/codigo-tantrico-la-joya-del-corazon-1.pdf",
         capa: "livros/ImagensDosLivros/codigo-tantrico-la-joya-del-corazon-1.jpeg"
     },
     {
         titulo: "Código Celestial da Joia do Coração II",
         traducao: "",
-        pdf: "",
+        pdf: "livros/codigo-tantrico-la-joya-del-corazon-2.pdf",
         capa: "livros/ImagensDosLivros/codigo-tantrico-la-joya-del-corazon-2.jpeg"
     },
     {
         titulo: "Código Celestial da Joia do Coração III",
         traducao: "",
-        pdf: "",
+        pdf: "livros/codigo-tantrico-la-joya-del-corazon-3.pdf",
         capa: "livros/ImagensDosLivros/codigo-tantrico-la-joya-del-corazon-3.jpeg"
     },
     {
         titulo: "Código Celestial da Joia do Coração IV",
         traducao: "",
-        pdf: "",
+        pdf: "livros/codigo-tantrico-la-joya-del-corazon-4.pdf",
         capa: "livros/ImagensDosLivros/codigo-tantrico-la-joya-del-corazon-4.jpg"
     },
     {
         titulo: "Código Celestial Ekadanta Bhakti Siddhanta",
         traducao: "",
-        pdf: "",
+        pdf: "livros/ekadanta-bhakti-siddhanta.pdf",
         capa: "livros/ImagensDosLivros/ekadanta-bhakti-siddhanta.jpeg"
+    },
+    {
+        titulo: "Código Celestial do Armagedom",
+        traducao: "",
+        pdf: "livros/codigo-tantrico-del-armagedon.pdf",
+        capa: "livros/ImagensDosLivros/codigo-tantrico-del-armagedon.jpeg"
     },
 ];
 
