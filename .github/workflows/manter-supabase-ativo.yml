@@ -20,11 +20,21 @@ on:
     - cron: "0 11 * * *"
   # permite rodar na mão pelo botão "Run workflow", para testar
   workflow_dispatch:
+  # roda também quando este arquivo (ou o config.js) muda, para ver na
+  # hora se a mudança funcionou
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/manter-supabase-ativo.yml"
+      - "js/config.js"
 
 jobs:
   consultar:
     runs-on: ubuntu-latest
     steps:
+      # traz os arquivos do site, para poder ler o js/config.js
+      - uses: actions/checkout@v4
+
       - name: Fazer uma consulta mínima ao banco
         env:
           URL: ${{ secrets.SUPABASE_URL }}
@@ -37,9 +47,20 @@ jobs:
             CHAVE="$CHAVE_ANTIGA"
           fi
 
+          # Sem segredos cadastrados, usa o endereço e a chave do
+          # js/config.js. Os dois já são públicos (o site usa no navegador
+          # de todo visitante), então não há nada a esconder. Foi a falta
+          # dos segredos que fez este trabalho falhar todo dia e o projeto
+          # acabar pausado em dezembro de 2026.
+          if [ -z "$URL" ]; then
+            URL=$(grep -o 'https://[a-z0-9]*\.supabase\.co' js/config.js | head -1)
+          fi
+          if [ -z "$CHAVE" ]; then
+            CHAVE=$(grep -o 'sb_publishable_[A-Za-z0-9_-]*' js/config.js | head -1)
+          fi
+
           if [ -z "$URL" ] || [ -z "$CHAVE" ]; then
-            echo "Faltam os segredos SUPABASE_URL e SUPABASE_PUBLISHABLE_KEY."
-            echo "Cadastre em: Settings -> Secrets and variables -> Actions."
+            echo "Não achei o endereço e a chave do Supabase no js/config.js."
             exit 1
           fi
 
