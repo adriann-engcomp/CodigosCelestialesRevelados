@@ -219,3 +219,40 @@ Editor:
 E para tirar alguém:
 
     delete from public.admins where email = 'email@gmail.com';
+
+
+---------------------------------------------------------------------
+CONTADOR DE VISITAS  (uns 2 minutos, quando quiser ligar)
+---------------------------------------------------------------------
+
+A aba "Visitas" do painel mostra quantas pessoas entraram no site, de
+onde vieram e em que aparelho. Para ela funcionar, falta um passo:
+
+1. No Supabase: "SQL Editor" -> "New query".
+2. Abra o arquivo esquema-visitas.sql (nesta pasta), copie TUDO e cole.
+3. Clique em "Run".
+4. Abra o site numa aba nova e depois a aba "Visitas" no painel: a
+   primeira visita já tem de aparecer.
+
+Enquanto não rodar, nada quebra: o site funciona igual e a aba avisa
+que falta rodar o arquivo.
+
+O QUE É GUARDADO: a página aberta, a origem do link, o site de onde
+veio o clique, celular ou computador, primeira vez ou não, dia e hora.
+NÃO é guardado IP nem nada que identifique a pessoa — é contagem, não
+ficha. Por isso não exige política de privacidade.
+
+PARA SABER DE ONDE A PESSOA VEIO, marque o link ao divulgar:
+
+    .../CodigosCelestialesRevelados/?origem=whatsapp
+    .../CodigosCelestialesRevelados/?origem=instagram
+    .../CodigosCelestialesRevelados/?origem=bio
+
+Quem entra sem marca aparece como "direto". Isso é necessário porque
+WhatsApp e Instagram não informam de onde o clique veio, e o Google
+informa só "google.com", sem o que foi pesquisado.
+
+UM DIA, SE A TABELA CRESCER MUITO, dá para limpar as antigas no SQL
+Editor:
+
+    delete from public.visitas where entrou_em < now() - interval '1 year';

@@ -2389,3 +2389,95 @@ input[name="_gotcha"] {
         flex: 1 1 100%;
     }
 }
+
+/* ---- a aba "Visitas" ----
+   Em cima, os números grandes; embaixo, as listinhas de onde a pessoa
+   veio. A lista das últimas visitas reaproveita o estilo da aba
+   "Quem entrou", ali em cima, porque é a mesma forma de linha. */
+.admin-numeros {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 22px;
+}
+
+.admin-numero {
+    flex: 1 1 140px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 16px;
+    background: var(--fundo-cartao);
+    border: 1px solid var(--borda);
+    border-radius: 3px;
+}
+
+.admin-numero-valor {
+    font-size: 1.9rem;
+    line-height: 1;
+    color: var(--dourado);
+}
+
+.admin-numero-rotulo {
+    font-size: 0.8rem;
+    color: var(--texto-fraco);
+}
+
+.admin-contagens {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 26px;
+}
+
+.admin-contagem {
+    flex: 1 1 260px;
+    padding: 16px;
+    background: var(--fundo-cartao);
+    border: 1px solid var(--borda);
+    border-radius: 3px;
+}
+
+.admin-contagem-titulo {
+    margin: 0 0 6px;
+    font-size: 0.95rem;
+    color: var(--dourado-suave);
+}
+
+.admin-contagem-ajuda,
+.admin-contagem-vazio {
+    margin: 0 0 10px;
+    font-size: 0.76rem;
+    line-height: 1.5;
+    color: var(--texto-fraco);
+}
+
+.admin-contagem-linha {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 6px 0;
+    font-size: 0.86rem;
+    border-top: 1px solid var(--borda);
+}
+
+.admin-contagem-nome {
+    flex: 1 1 auto;
+    color: #fff;
+    overflow-wrap: anywhere;
+}
+
+.admin-contagem-quantas {
+    flex: 0 0 auto;
+    color: var(--dourado);
+}
+
+@media (max-width: 480px) {
+    .admin-numero {
+        flex: 1 1 100%;
+    }
+
+    .admin-contagem {
+        flex: 1 1 100%;
+    }
+}

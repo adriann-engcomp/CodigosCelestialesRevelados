@@ -21,7 +21,7 @@
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#1a4fa0">
 
-    <link rel="stylesheet" href="style.css?v=30">
+    <link rel="stylesheet" href="style.css?v=31">
 </head>
 
 <body class="pagina-admin">
@@ -86,8 +86,10 @@
                 <button class="admin-aba" data-tipo="livro-pt">Livros em português</button>
                 <button class="admin-aba" data-tipo="livro-es">Livros em espanhol</button>
 
-                <!-- Esta não edita conteúdo: mostra quem entrou e quando. -->
-                <button class="admin-aba admin-aba-parte" data-tipo="acessos">Quem entrou</button>
+                <!-- Estas duas não editam conteúdo: uma conta as visitas do
+                     site, a outra mostra quem entrou neste painel. -->
+                <button class="admin-aba admin-aba-parte" data-tipo="visitas">Visitas</button>
+                <button class="admin-aba" data-tipo="acessos">Quem entrou</button>
             </nav>
 
             <p class="admin-estado" id="estado"></p>
@@ -102,7 +104,7 @@
          atualização dela não quebra o painel de surpresa. -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
     <script src="js/config.js?v=1"></script>
-    <script src="js/admin.js?v=10"></script>
+    <script src="js/admin.js?v=11"></script>
 </body>
 
 </html>

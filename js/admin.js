@@ -282,7 +282,12 @@ async function carregar(tipo) {
     dizer("Carregando…");
     lista.innerHTML = "";
 
-    /* a aba "Quem entrou" não é conteúdo do site: tem lista própria */
+    /* estas duas abas não são conteúdo do site: têm lista própria */
+    if (tipo === "visitas") {
+        await carregarVisitas();
+        return;
+    }
+
     if (tipo === "acessos") {
         await carregarAcessos();
         return;
@@ -363,7 +368,181 @@ function botaoAcrescentar(tipo, ultima) {
     return caixa;
 }
 
-/* ---------- 6b. Quem entrou no painel ----------
+/* ---------- 6b. As visitas do site ----------
+
+   Lê a tabela visitas e mostra duas coisas: os números em cima
+   (quantas visitas, de onde vieram, em que aparelho) e a lista das
+   últimas embaixo.
+
+   Não existe IP nem nome nessa tabela, de propósito: o que o painel
+   responde é "quanta gente entrou e por onde chegou", não "quem".
+   Veja o supabase/esquema-visitas.sql.                               */
+
+/* Quantas visitas baixa para fazer as contas. O total geral não vem
+   daqui — vem contado pelo próprio banco, que é exato. */
+const VISITAS_QUE_LE = 500;
+
+/* Conta quantas vezes cada valor aparece e devolve do maior para o
+   menor: é assim que sai "WhatsApp 47, Instagram 12". */
+function contarPor(linhas, campo, vazio) {
+    const conta = {};
+
+    linhas.forEach((linha) => {
+        const chave = linha[campo] || vazio;
+        if (!chave) return;
+        conta[chave] = (conta[chave] || 0) + 1;
+    });
+
+    return Object.keys(conta)
+        .map((chave) => ({ chave: chave, quantas: conta[chave] }))
+        .sort((a, b) => b.quantas - a.quantas);
+}
+
+/* Um quadradinho de número com o nome embaixo. */
+function quadroDeNumero(numero, rotulo) {
+    const caixa = criar("div", "admin-numero");
+    caixa.appendChild(criar("span", "admin-numero-valor", String(numero)));
+    caixa.appendChild(criar("span", "admin-numero-rotulo", rotulo));
+    return caixa;
+}
+
+/* Uma listinha "nome .... quantidade", usada para origem, site de
+   onde veio e página. */
+function listaContada(titulo, itens, ajuda) {
+    const bloco = criar("div", "admin-contagem");
+    bloco.appendChild(criar("h3", "admin-contagem-titulo", titulo));
+    if (ajuda) bloco.appendChild(criar("p", "admin-contagem-ajuda", ajuda));
+
+    if (!itens.length) {
+        bloco.appendChild(criar("p", "admin-contagem-vazio", "Nada ainda."));
+        return bloco;
+    }
+
+    itens.slice(0, 8).forEach((item) => {
+        const linha = criar("div", "admin-contagem-linha");
+        linha.appendChild(criar("span", "admin-contagem-nome", item.chave));
+        linha.appendChild(criar("span", "admin-contagem-quantas", String(item.quantas)));
+        bloco.appendChild(linha);
+    });
+
+    return bloco;
+}
+
+async function carregarVisitas() {
+    /* o total geral quem conta é o banco: "head" significa que ele
+       manda só o número, sem trazer as linhas */
+    const geral = await cliente
+        .from("visitas")
+        .select("id", { count: "exact", head: true });
+
+    const { data, error } = await cliente
+        .from("visitas")
+        .select("pagina, origem, veio_de, dispositivo, primeira_vez, entrou_em")
+        .order("entrou_em", { ascending: false })
+        .limit(VISITAS_QUE_LE);
+
+    if (error) {
+        dizer("Não consegui ler as visitas: " + error.message +
+            " — falta rodar o supabase/esquema-visitas.sql.", true);
+        return;
+    }
+
+    if (!data.length) {
+        dizer("Nenhuma visita registrada ainda. Abra o site numa aba nova " +
+            "para aparecer a primeira.");
+        return;
+    }
+
+    const total = geral.count === null || geral.count === undefined
+        ? data.length
+        : geral.count;
+
+    /* "hoje" é do começo do dia para cá, não as últimas 24 horas:
+       é o que a pessoa quer dizer quando pergunta quantas visitas
+       teve hoje */
+    const comecoDeHoje = new Date();
+    comecoDeHoje.setHours(0, 0, 0, 0);
+
+    const seteDias = Date.now() - 7 * 24 * 60 * 60 * 1000;
+
+    const hoje = data.filter((l) => new Date(l.entrou_em) >= comecoDeHoje).length;
+    const semana = data.filter((l) => new Date(l.entrou_em).getTime() >= seteDias).length;
+    const novos = data.filter((l) => l.primeira_vez).length;
+
+    const numeros = criar("div", "admin-numeros");
+    numeros.appendChild(quadroDeNumero(total, "visitas no total"));
+    numeros.appendChild(quadroDeNumero(hoje, "hoje"));
+    numeros.appendChild(quadroDeNumero(semana, "nos últimos 7 dias"));
+    numeros.appendChild(quadroDeNumero(novos, "pela primeira vez"));
+    lista.appendChild(numeros);
+
+    const colunas = criar("div", "admin-contagens");
+
+    colunas.appendChild(listaContada(
+        "De onde vieram",
+        contarPor(data, "origem", "direto"),
+        "Vem do link marcado: ?origem=whatsapp, ?origem=instagram. " +
+        '"direto" é quem entrou sem marca nenhuma.'
+    ));
+
+    colunas.appendChild(listaContada(
+        "Sites que trouxeram",
+        contarPor(data, "veio_de", ""),
+        "Só aparece quando o navegador informa. WhatsApp e Instagram " +
+        "não informam; por isso o link marcado é mais confiável."
+    ));
+
+    colunas.appendChild(listaContada(
+        "Aparelho",
+        contarPor(data, "dispositivo", "")
+    ));
+
+    colunas.appendChild(listaContada(
+        "Páginas abertas",
+        contarPor(data, "pagina", "/")
+    ));
+
+    lista.appendChild(colunas);
+
+    /* a lista das últimas, para quando quiser olhar visita por visita */
+    lista.appendChild(criar("h3", "admin-contagem-titulo", "As últimas visitas"));
+
+    const tabela = criar("div", "admin-acessos");
+
+    data.slice(0, 60).forEach((linha) => {
+        const quando = new Date(linha.entrou_em);
+
+        const item = criar("div", "admin-acesso");
+
+        const de = linha.origem && linha.origem !== "direto"
+            ? linha.origem
+            : (linha.veio_de || "direto");
+
+        item.appendChild(criar("span", "admin-acesso-email",
+            de + " · " + (linha.dispositivo || "—") +
+            (linha.primeira_vez ? " · primeira vez" : " · já tinha vindo")));
+
+        item.appendChild(criar("span", "admin-acesso-data",
+            quando.toLocaleDateString("pt-BR", {
+                day: "2-digit", month: "2-digit", year: "numeric"
+            })));
+
+        item.appendChild(criar("span", "admin-acesso-hora",
+            quando.toLocaleTimeString("pt-BR", {
+                hour: "2-digit", minute: "2-digit"
+            })));
+
+        tabela.appendChild(item);
+    });
+
+    lista.appendChild(tabela);
+
+    const ultima = new Date(data[0].entrou_em);
+    dizer("Os números acima olham as últimas " + data.length +
+        " visitas. A mais recente foi em " + ultima.toLocaleString("pt-BR") + ".");
+}
+
+/* ---------- 6c. Quem entrou no painel ----------
 
    Lista simples: o e-mail e a hora, do mais recente para o mais antigo.
    Serve para você saber quando o cliente mexeu no site. Ninguém consegue
