@@ -540,11 +540,103 @@ if (barraAudio && window.speechSynthesis) {
     let idioma = "pt-BR";
     let errosSeguidos = 0;   // para não ficar tentando falar sem conseguir
     let velocidade = 1;      // velocidade da voz, escolhida na barra
+    let pausadoPeloVisitante = false;
+    let travaTela = null;    // pedido para a tela do celular não apagar
+    let falaNumero = 0;      // conta as falas, para o vigia saber qual é a atual
+    let vigia = null;
+
+    /* ---- Tela acesa ----
+       No celular, quando a tela apaga (o que costuma acontecer depois de
+       alguns minutos sem tocar nela), o sistema cala a voz do navegador.
+       Era isso que fazia a leitura parar no meio. Enquanto o livro está
+       sendo lido, pedimos para a tela ficar acesa, como faz um vídeo. */
+    async function manterTelaAcesa() {
+        if (!("wakeLock" in navigator) || travaTela) return;
+        try {
+            travaTela = await navigator.wakeLock.request("screen");
+            travaTela.addEventListener("release", () => { travaTela = null; });
+        } catch (e) {
+            /* aparelho sem esse recurso ou com bateria fraca: segue sem */
+        }
+    }
+
+    function soltarTela() {
+        if (travaTela) {
+            travaTela.release().catch(() => {});
+            travaTela = null;
+        }
+    }
+
+    /* Recomeça do trecho que estava sendo falado, sem perder o lugar. */
+    function retomarDoTrecho() {
+        // no meio da troca de página não há o que retomar: ela já vai falar
+        if (!docVoz || pausadoPeloVisitante || buscandoPagina) return;
+        sessao++;
+        const minha = sessao;
+        voz.cancel();
+        indice = Math.max(0, indice - 1);
+        falarProximo(minha);
+    }
+
+    /* Se a pessoa saiu do site (trocou de aplicativo, bloqueou a tela)
+       e voltou, a voz pode ter sido calada pelo sistema. Ao voltar, a
+       tela volta a ficar acesa e a leitura continua de onde parou. */
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState !== "visible" || !docVoz) return;
+        manterTelaAcesa();
+        if (!pausadoPeloVisitante && !voz.speaking) retomarDoTrecho();
+    });
+
+    /* ---- Limpeza do texto do PDF ----
+       O texto que sai do PDF vem com palavras cortadas no fim da linha
+       ("pala- vra"), números de página soltos e sinais que a voz lê em
+       voz alta ("traço", "asterisco"). Aqui isso é arrumado antes. */
+    function limparTexto(texto) {
+        return texto
+            .replace(/([A-Za-zÀ-ÿ])[-‐­]\s+([a-zà-ÿ])/g, "$1$2")   // junta "pala- vra"
+            .replace(/[_*#|•·▪■◆►~=<>\[\]{}]+/g, " ")                 // símbolos soltos
+            .replace(/[–—]/g, ", ")                                   // travessão vira pausa
+            .replace(/(^|\s)-+(?=\s)/g, "$1, ")                      // hífen solto também
+            .replace(/(^|\s)-+(?=[A-Za-zÀ-ÿ])/g, "$1")                // travessão de diálogo
+            .replace(/\.{3,}|…/g, ". ")                               // reticências e linhas pontilhadas
+            .replace(/\s+/g, " ")
+            .replace(/^\s*\d{1,4}\s+/, "")                            // número da página no começo
+            .replace(/\s+\d{1,4}\s*$/, "")                            // ou no fim
+            .trim();
+    }
+
+    /* O PDF entrega o texto em pedacinhos, às vezes no meio da palavra
+       ("C" + "ódigo"), e os espaços já vêm como pedacinhos próprios.
+       Juntar tudo com espaço fazia a voz soletrar ("E i s - me a qui").
+       Aqui só entra espaço onde a linha acaba ou onde há um vão de
+       verdade entre um pedaço e outro na folha. */
+    function textoDaPagina(itens) {
+        let texto = "";
+        let anterior = null;
+
+        itens.forEach((item) => {
+            if (typeof item.str !== "string") return;
+
+            if (anterior && item.transform && anterior.transform) {
+                const altura = Math.abs(anterior.transform[3]) || 10;
+                const fimAnterior = anterior.transform[4] + (anterior.width || 0);
+                const outraLinha = Math.abs(item.transform[5] - anterior.transform[5]) > altura * 0.5;
+                const vao = item.transform[4] - fimAnterior > altura * 0.2;
+                if ((outraLinha || vao) && !/\s$/.test(texto)) texto += " ";
+            }
+
+            texto += item.str;
+            if (item.hasEOL) texto += " ";
+            anterior = item;
+        });
+
+        return texto;
+    }
 
     /* A voz do navegador engasga com textos longos, por isso o texto é
        falado em trechos curtos, cortados no fim das frases. */
     function dividirEmTrechos(texto) {
-        const frases = texto.replace(/\s+/g, " ").trim().split(/([.!?;:])\s+/);
+        const frases = limparTexto(texto).split(/([.!?;:])\s+/);
         const lista = [];
         let atual = "";
 
@@ -561,10 +653,48 @@ if (barraAudio && window.speechSynthesis) {
         return lista.filter((t) => /[A-Za-zÀ-ÿ0-9]/.test(t));
     }
 
+    /* ---- Escolha da voz ----
+       Cada aparelho tem várias vozes, e a primeira da lista costuma ser a
+       mais robótica. Aqui damos nota a cada uma e ficamos com a melhor:
+       vozes "naturais"/"neurais" (Edge, Windows 11), as do Google (Chrome,
+       Android) e as "aprimoradas"/"premium" do iPhone e do Mac soam muito
+       mais humanas. Também preferimos o sotaque certo: pt-BR antes de
+       pt-PT, e para os livros em espanhol, es-ES antes dos outros. */
+    let vozesGuardadas = {};
+
+    function notaDaVoz(v) {
+        const nome = (v.name || "").toLowerCase();
+        const lang = (v.lang || "").toLowerCase().replace("_", "-");
+        let nota = 0;
+
+        if (lang === idioma.toLowerCase()) nota += 50;
+        if (/natural|neural|online/.test(nome)) nota += 40;
+        if (/premium|enhanced|aprimorad|mejorad/.test(nome)) nota += 35;
+        if (/google/.test(nome)) nota += 30;
+        if (/luciana|francisca|thalita|antonio|felipe|monica|paulina|elvira|alvaro/.test(nome)) nota += 10;
+        if (/compact|espeak|eloquence/.test(nome)) nota -= 30;
+        if (v.localService === false) nota += 5;   // vozes da internet costumam ser melhores
+
+        return nota;
+    }
+
     function escolherVoz() {
+        if (vozesGuardadas[idioma] !== undefined) return vozesGuardadas[idioma];
+
         const todas = voz.getVoices() || [];
+        if (!todas.length) return null;   // a lista ainda não carregou
+
         const prefixo = idioma.slice(0, 2).toLowerCase();
-        return todas.find((v) => v.lang && v.lang.toLowerCase().indexOf(prefixo) === 0) || null;
+        const doIdioma = todas.filter((v) => v.lang && v.lang.toLowerCase().indexOf(prefixo) === 0);
+
+        doIdioma.sort((a, b) => notaDaVoz(b) - notaDaVoz(a));
+        vozesGuardadas[idioma] = doIdioma[0] || null;
+        return vozesGuardadas[idioma];
+    }
+
+    // no Chrome a lista de vozes chega um pouco depois de a página abrir
+    if ("onvoiceschanged" in voz) {
+        voz.addEventListener("voiceschanged", () => { vozesGuardadas = {}; });
     }
 
     function mostrarEstado(texto) {
@@ -574,6 +704,9 @@ if (barraAudio && window.speechSynthesis) {
     function pararLeitura() {
         sessao++;
         voz.cancel();
+        clearTimeout(vigia);
+        soltarTela();
+        pausadoPeloVisitante = false;
 
         if (docVoz) {
             docVoz.destroy();
@@ -596,7 +729,18 @@ if (barraAudio && window.speechSynthesis) {
 
     /* Pega o texto da próxima página que tenha alguma palavra.
        Devolve false quando o livro acabou. */
+    let buscandoPagina = false;
+
     async function pegarProximaPagina(minha) {
+        buscandoPagina = true;
+        try {
+            return await pegarPagina(minha);
+        } finally {
+            buscandoPagina = false;
+        }
+    }
+
+    async function pegarPagina(minha) {
         while (docVoz && paginaVoz < docVoz.numPages) {
             paginaVoz++;
             mostrarEstado("página " + paginaVoz + " de " + docVoz.numPages);
@@ -607,7 +751,7 @@ if (barraAudio && window.speechSynthesis) {
             const conteudo = await pagina.getTextContent();
             if (minha !== sessao) return false;
 
-            const trechos = dividirEmTrechos(conteudo.items.map((i) => i.str).join(" "));
+            const trechos = dividirEmTrechos(textoDaPagina(conteudo.items));
 
             if (trechos.length) {
                 pedacos = trechos;
@@ -639,7 +783,11 @@ if (barraAudio && window.speechSynthesis) {
         const escolhida = escolherVoz();
         if (escolhida) fala.voice = escolhida;
 
+        const estaFala = ++falaNumero;
+
         fala.onend = () => {
+            if (estaFala !== falaNumero) return;
+            clearTimeout(vigia);
             errosSeguidos = 0;
             falarProximo(minha);
         };
@@ -648,7 +796,14 @@ if (barraAudio && window.speechSynthesis) {
            e aí a sessão já mudou e nada mais é falado. Se o erro se repetir,
            é o navegador que não está conseguindo falar: melhor parar. */
         fala.onerror = () => {
-            if (minha !== sessao) return;
+            if (minha !== sessao || estaFala !== falaNumero) return;
+            clearTimeout(vigia);
+
+            /* Tela bloqueada ou outro aplicativo na frente: o sistema
+               calou a voz. Insistir agora só gera erro atrás de erro (e
+               antes acabava encerrando a leitura). Fica parado aqui, e
+               quando a pessoa voltar ao site a leitura continua. */
+            if (document.visibilityState !== "visible") return;
 
             errosSeguidos++;
             if (errosSeguidos > 5) {
@@ -660,6 +815,29 @@ if (barraAudio && window.speechSynthesis) {
         };
 
         voz.speak(fala);
+        vigiar(minha, estaFala, fala.text.length);
+    }
+
+    /* ---- Vigia ----
+       Às vezes a voz do navegador para no meio da leitura sem avisar
+       nada (é um defeito conhecido do Chrome, mais comum depois de vários
+       minutos falando). Sem aviso, a leitura ficava parada para sempre.
+       O vigia dá a cada trecho um tempo bem folgado para terminar; se
+       passar disso e a voz estiver calada ou travada, ele recomeça
+       daquele trecho. Com a leitura pausada, ele só espera. */
+    function vigiar(minha, estaFala, letras) {
+        clearTimeout(vigia);
+        // ~15 letras por segundo na velocidade normal, com folga de sobra
+        const limite = Math.max(20000, (letras / 15) * 1000 * 3 / velocidade);
+
+        vigia = setTimeout(function conferir() {
+            if (minha !== sessao || estaFala !== falaNumero) return;
+            if (pausadoPeloVisitante || document.visibilityState !== "visible") {
+                vigia = setTimeout(conferir, 5000);
+                return;
+            }
+            retomarDoTrecho();
+        }, limite);
     }
 
     async function iniciarLeitura(botao) {
@@ -682,6 +860,7 @@ if (barraAudio && window.speechSynthesis) {
         barraAudio.hidden = false;
         document.body.classList.add("lendo-em-voz");
         errosSeguidos = 0;
+        manterTelaAcesa();
 
         /* Fala o título agora, ainda dentro do clique. No celular a voz só
            é liberada se a primeira fala sair junto com o toque do visitante;
@@ -730,6 +909,7 @@ if (barraAudio && window.speechSynthesis) {
         pedacos = [];
         indice = 0;
         botaoPausar.textContent = "Pausar";
+        pausadoPeloVisitante = false;
 
         falarProximo(minha);
     }
@@ -747,12 +927,18 @@ if (barraAudio && window.speechSynthesis) {
     });
 
     botaoPausar.addEventListener("click", () => {
-        if (voz.paused) {
-            voz.resume();
+        if (pausadoPeloVisitante) {
+            pausadoPeloVisitante = false;
             botaoPausar.textContent = "Pausar";
+            manterTelaAcesa();
+            if (voz.paused) voz.resume();
+            // se a voz se perdeu durante a pausa, recomeça do trecho
+            if (!voz.speaking) retomarDoTrecho();
         } else {
+            pausadoPeloVisitante = true;
             voz.pause();
             botaoPausar.textContent = "Continuar";
+            soltarTela();   // pausado, a tela pode apagar normalmente
         }
     });
 
