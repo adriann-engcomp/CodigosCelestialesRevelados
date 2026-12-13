@@ -42,46 +42,49 @@ jobs:
           CHAVE_ANTIGA: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           # O Supabase renomeou as chaves: a "anon public" virou
-          # "publishable". Aceita as duas, para funcionar nos dois casos.
+          # "publishable". Aceita as duas.
           if [ -z "$CHAVE" ]; then
             CHAVE="$CHAVE_ANTIGA"
           fi
 
-          # Sem segredos cadastrados, usa o endereço e a chave do
-          # js/config.js. Os dois já são públicos (o site usa no navegador
-          # de todo visitante), então não há nada a esconder. Foi a falta
-          # dos segredos que fez este trabalho falhar todo dia e o projeto
-          # acabar pausado em dezembro de 2026.
-          if [ -z "$URL" ]; then
-            URL=$(grep -o 'https://[a-z0-9]*\.supabase\.co' js/config.js | head -1)
+          # O endereço e a chave que o próprio site usa, no js/config.js.
+          # São públicos (vão para o navegador de todo visitante), e são
+          # sempre os certos: se o site funciona, isto funciona.
+          URL_SITE=$(grep -o 'https://[a-z0-9]*\.supabase\.co' js/config.js | head -1)
+          CHAVE_SITE=$(grep -o 'sb_publishable_[A-Za-z0-9_-]*' js/config.js | head -1)
+
+          # faz a consulta mínima: uma linha só da tabela conteudos
+          consultar() {
+            curl -s -o resposta.txt -w "%{http_code}" --max-time 60 \
+              -H "apikey: $2" \
+              "${1%/}/rest/v1/conteudos?select=tipo&limit=1"
+          }
+
+          # 1º o que o site usa; 2º os segredos, se houver
+          codigo="sem-dados"
+          if [ -n "$URL_SITE" ] && [ -n "$CHAVE_SITE" ]; then
+            codigo=$(consultar "$URL_SITE" "$CHAVE_SITE")
+            echo "Com os dados do js/config.js: $codigo"
           fi
-          if [ -z "$CHAVE" ]; then
-            CHAVE=$(grep -o 'sb_publishable_[A-Za-z0-9_-]*' js/config.js | head -1)
-          fi
-
-          if [ -z "$URL" ] || [ -z "$CHAVE" ]; then
-            echo "Não achei o endereço e a chave do Supabase no js/config.js."
-            exit 1
-          fi
-
-          # tira a barra do fim, caso tenha sido colada junto com o endereço
-          URL="${URL%/}"
-
-          # pede uma linha só, o mínimo para o Supabase registrar o acesso
-          codigo=$(curl -s -o resposta.txt -w "%{http_code}" \
-            -H "apikey: $CHAVE" \
-            "$URL/rest/v1/conteudos?select=tipo&limit=1")
-
-          echo "Resposta do Supabase: $codigo"
-          cat resposta.txt
-
-          if [ "$codigo" != "200" ]; then
-            echo ""
-            echo "FALHOU. O que costuma ser:"
-            echo "  401 ou 403 -> a chave esta errada, ou as regras de acesso nao foram criadas"
-            echo "  404        -> a tabela conteudos nao existe: rode o supabase/esquema.sql"
-            echo "  000        -> o endereco esta errado, ou o projeto foi apagado"
-            exit 1
+          if [ "$codigo" != "200" ] && [ -n "$URL" ] && [ -n "$CHAVE" ]; then
+            codigo=$(consultar "$URL" "$CHAVE")
+            echo "Com os segredos do GitHub: $codigo"
           fi
 
-          echo "Tudo certo: o projeto esta ativo."
+          if [ "$codigo" = "200" ]; then
+            echo "Tudo certo: o projeto esta ativo."
+            exit 0
+          fi
+
+          # A mensagem vai como "anotação", que aparece no resumo da
+          # execução até para quem não está logado no GitHub.
+          detalhe=$(head -c 200 resposta.txt 2>/dev/null | tr '\n' ' ')
+          case "$codigo" in
+            401|403) dica="a chave foi recusada ou falta a regra de leitura (RLS) da tabela conteudos" ;;
+            404)     dica="a tabela conteudos nao existe: rode o supabase/esquema.sql" ;;
+            000)     dica="o Supabase nao respondeu: projeto pausado ou endereco errado" ;;
+            5*)      dica="o Supabase esta com problema ou o projeto esta pausado (reative no painel)" ;;
+            *)       dica="veja a resposta abaixo" ;;
+          esac
+          echo "::error title=Supabase respondeu $codigo::$dica. Resposta: $detalhe"
+          exit 1
