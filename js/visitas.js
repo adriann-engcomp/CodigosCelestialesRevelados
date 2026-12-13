@@ -151,8 +151,11 @@ async function registrarVisita() {
         await fetch(endereco, {
             method: "POST",
             headers: {
+                /* Só o apikey, igual à leitura do conteúdo (conteudo-remoto.js),
+                   que já funciona. A chave nova "sb_publishable_" não é um
+                   token de login, e mandada também como "Bearer" o Supabase
+                   pode recusar a gravação. */
                 apikey: SUPABASE.CHAVE,
-                Authorization: "Bearer " + SUPABASE.CHAVE,
                 "Content-Type": "application/json",
                 Prefer: "return=minimal"
             },
