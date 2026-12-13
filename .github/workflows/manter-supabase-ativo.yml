@@ -50,8 +50,10 @@ jobs:
           # O endereço e a chave que o próprio site usa, no js/config.js.
           # São públicos (vão para o navegador de todo visitante), e são
           # sempre os certos: se o site funciona, isto funciona.
-          URL_SITE=$(grep -o 'https://[a-z0-9]*\.supabase\.co' js/config.js | head -1)
-          CHAVE_SITE=$(grep -o 'sb_publishable_[A-Za-z0-9_-]*' js/config.js | head -1)
+          # (pega tudo o que está entre as aspas de ENDERECO e de CHAVE)
+          URL_SITE=$(sed -n 's/.*ENDERECO: *"\([^"]*\)".*/\1/p' js/config.js | head -1)
+          CHAVE_SITE=$(sed -n 's/.*CHAVE: *"\([^"]*\)".*/\1/p' js/config.js | head -1)
+          echo "Chave do js/config.js: ${#CHAVE_SITE} caracteres"
 
           # faz a consulta mínima: uma linha só da tabela conteudos
           consultar() {
